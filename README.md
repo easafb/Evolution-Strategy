@@ -1,54 +1,94 @@
 # Optimization of the Schwefel Function using Evolution Strategies
 
-This repository contains the implementation and statistical analysis of an Evolution Strategy (ES) algorithm designed to optimize the Schwefel function. The project was built using the **jMetalPy** framework and includes hyperparameter tuning, statistical validation, and scalability testing.
+This repository contains the implementation and statistical analysis of an Evolution Strategy (ES) algorithm applied to the Schwefel function. The project is built with the **jMetalPy** framework and includes a mutation-parameter sweep, a statistical significance test, and a scalability test across dimensions. Everything lives in a single notebook: `EvolutionStrategy.ipynb`.
+
+## Workflow
+
+```mermaid
+flowchart TD
+    A["Schwefel problem<br/>bounds -500..500"] --> B["(μ, λ) Evolution Strategy<br/>μ=10, λ=100, non-elitist"]
+    B --> C["Parameter sweep<br/>distribution index 10 / 20 / 50, 10 runs each"]
+    C --> D{"Kruskal-Wallis test<br/>p < 0.05?"}
+    D -- yes --> E["Pick index with lowest mean fitness"]
+    D -- no --> F["Fall back to default index 20.0"]
+    E --> G["Scalability test<br/>10, 50, 100 dimensions"]
+    F --> G
+    G --> H["Matplotlib plot of best fitness"]
+```
 
 ## The Problem: Schwefel Function
 
-The Schwefel function is a complex, non-convex, and highly multimodal mathematical landscape commonly used to benchmark optimization algorithms. 
+The Schwefel function is a non-convex, highly multimodal landscape commonly used to benchmark optimization algorithms.
 
 $$f(x) = 418.9829 \cdot d - \sum_{i=1}^{d} x_i \sin(\sqrt{|x_i|})$$
 
-**Key Characteristics:**
-* **Search Space:** bounded between $-500$ and $500$ for each dimension.
-* **Global Minimum:** $f(x) = 0$, located at $x_i = 420.9687$. 
-* **Challenge:** The global minimum is geometrically distant from the next best local minima. The landscape is designed to deceive algorithms into converging prematurely in suboptimal local valleys.
+**Key characteristics:**
+* **Search space:** each variable is bounded between $-500$ and $500$.
+* **Global minimum:** $f(x) \approx 0$ at $x_i \approx 420.9687$.
+* **Challenge:** the global minimum lies far from the next-best local minima, so algorithms tend to converge prematurely in suboptimal valleys.
 
-## Algorithm Architecture
+## Algorithm Configuration
 
-The optimization is performed using a $(\mu, \lambda)$ **Evolution Strategy**:
-* **Population:** $\mu = 10$ (Parents), $\lambda = 100$ (Offspring).
-* **Selection:** Non-elitist. Only the best offspring survive to become the new parents, enforcing strict continuous evolution.
-* **Exploration Operator:** Polynomial Mutation.
-* **Termination Criterion:** $5,000$ function evaluations.
+A $(\mu, \lambda)$ **Evolution Strategy** from jMetalPy is used:
+* **Population:** $\mu = 10$ parents, $\lambda = 100$ offspring.
+* **Selection:** non-elitist (`elitist=False`) — parents are replaced every generation by the best offspring.
+* **Mutation:** Polynomial Mutation with probability $1/d$ (where $d$ is the number of variables).
+* **Termination:** a fixed number of function evaluations (see each experiment below).
 
-## Experimental Methodology & Statistical Validation
+## Experiment 1: Mutation Strength Sweep
 
-To determine the optimal mutation strength for escaping the Schwefel function's local minima, a parameter sweep was conducted on the **Distribution Index** of the Polynomial Mutation (testing values such as 10.0, 20.0, and 50.0). Each configuration was run 10 times to account for stochastic variance.
+The **distribution index** of Polynomial Mutation controls step size (lower index → larger, more exploratory steps). Three values were compared on the 30-dimensional problem:
 
-A **Kruskal-Wallis H-test** (a non-parametric statistical method) was applied to the results to prove statistical significance. 
+| Setting | Value |
+|---|---|
+| Dimensions | 30 |
+| Distribution indices | 10.0, 20.0, 50.0 |
+| Runs per index | 10 |
+| Evaluation budget per run | 100 |
 
-**Findings:**
-* The test yielded a **p-value < 0.05**, mathematically proving that mutation strength significantly impacts performance.
-* **Index 10.0** emerged as the optimal parameter. A lower distribution index creates a more aggressive mutation (larger step sizes), granting the algorithm the required **exploration** capability to jump out of wide local minima.
+A **Kruskal-Wallis H-test** (non-parametric) was applied to the final fitness values of the three groups. If $p < 0.05$, the index with the lowest mean fitness is selected; otherwise the notebook falls back to the default index of 20.0.
 
-## Scalability Testing (Curse of Dimensionality)
+**Result (from the committed notebook run):**
+* $H = 1.5174$, $p = 0.4683$ → **no statistically significant difference** between the three indices.
+* The notebook therefore used the default **distribution index 20.0** for the next experiment.
 
-Using the statistically proven optimal parameter (Index 10.0), the algorithm's scalability was tested across increasing levels of complexity. The problem was evaluated at:
-* **10 Dimensions**
-* **50 Dimensions**
-* **100 Dimensions** (Budget increased to 10,000 evaluations)
+> **Note:** a budget of 100 evaluations with $\lambda = 100$ amounts to roughly a single generation, so this sweep mostly reflects random initialization rather than the effect of mutation strength. Re-running the sweep with a larger budget (e.g. 5,000+ evaluations) is needed before drawing conclusions about the best index.
 
-The results are plotted using Matplotlib to visualize how the error margin scales as the search space expands exponentially.
+## Experiment 2: Scalability (Curse of Dimensionality)
+
+Using the selected index (20.0), a single run was performed at each dimensionality, all with a budget of **10,000 evaluations**:
+
+| Dimensions | Best fitness (lower is better, optimum = 0) |
+|---|---|
+| 10 | 473.98 |
+| 50 | 7,719.29 |
+| 100 | 19,535.14 |
+
+The error grows sharply with dimensionality, and with this budget the algorithm does not reach the global optimum even at 10 dimensions. Results are plotted with Matplotlib in the notebook. Since each dimension was run only once, these numbers are indicative rather than statistically robust.
 
 ## Dependencies
 
 * Python 3.8+
 * `jmetalpy`
-* `scipy` (for Kruskal-Wallis statistical testing)
-* `matplotlib` & `numpy` (for data visualization and array operations)
+* `scipy` (Kruskal-Wallis test)
+* `numpy`
+* `matplotlib`
 
 ## How to Run
 
 1. Clone the repository:
    ```bash
-   git clone [https://github.com/your-username/schwefel-evolution-strategy.git](https://github.com/your-username/schwefel-evolution-strategy.git)
+   git clone https://github.com/easafb/Evolution-Strategy.git
+   cd Evolution-Strategy
+   ```
+2. Install the dependencies:
+   ```bash
+   pip install jmetalpy scipy numpy matplotlib
+   ```
+3. Open the notebook and run all cells in order:
+   ```bash
+   jupyter notebook EvolutionStrategy.ipynb
+   ```
+   The notebook also works in Google Colab (the first cell installs `jmetalpy`).
+
+Results will vary between runs because the algorithm is stochastic and no random seed is set.
